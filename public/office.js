@@ -4025,11 +4025,14 @@
       const kyaAge = cup && cup.booze && cup.sipAt ? Date.now() - cup.sipAt - 1550 : -1;
       const kya = kyaAge >= 0 && kyaAge < KYA_MS && !p.path.length ? this.propImg('kya') : null;
       if (kya) {
-        const kh = H * 1.04, kw = kh * kya.width / kya.height, pop = 1 + 0.06 * Math.max(0, 1 - kyaAge / 250);
+        // kya.png is Kurimanju's own front sprite with only the face swapped, so draw it at sprite size.
+        const fr = ch.front, kh = (fr.dh || fr.height / SPRITE_RES) * sc, kw = kh * kya.width / kya.height;
+        const pop = 1 + 0.05 * Math.max(0, 1 - kyaAge / 250);
         c.save(); c.translate(x, footY + dy); c.rotate(Math.sin(kyaAge / 160) * 0.03); c.scale(pop, pop);
         c.drawImage(kya, -kw / 2, -kh, kw, kh);
-        if (XMAS) this.santaHat(-kh + kh * 0.1, kw * 0.85, t + p.phase);
+        if (XMAS) this.santaHat(-kh + kh * (fr.topF || 0), kw, t + p.phase);
         c.restore();
+        this.drawProp('glass', x + 0.33 * W, footY + dy - 0.3 * H, H * 0.34, 0.08);
         const headTop = footY + dy - H + 6;
         if (!s.npc) this.hit.push({ key: p.key, x0: x - W / 2, x1: x + W / 2, y0: headTop - 22, y1: fb.y + 4 });
         return { x, y: headTop, act: 'booze' };
