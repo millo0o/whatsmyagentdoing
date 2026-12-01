@@ -188,6 +188,7 @@
   let WORKAHOLIC = -1;
   // The one who mostly plays and only drinks (no snacks): chars.json "drinker".
   let DRINKER = -1;
+  const KYA_MS = 2600; // how long the "캬~" face stays after a sip
   const FOOD_ACTS = new Set(['fridge', 'vending', 'cake', 'bake', 'bungeo', 'snack']);
   const PLAY_ACTS = new Set(['arcade', 'pingpong', 'foosball', 'claw', 'dance', 'hop', 'booze']);
   // Cut a whole sheet into characters by connected shapes (not a fixed grid),
@@ -1301,7 +1302,8 @@
     }
 
     sipping(p, now = Date.now()) {
-      return !!(p.cup && p.cup.sipAt && now - p.cup.sipAt < 1550);
+      // the drinker stays put for the "캬~" face after a sip too
+      return !!(p.cup && p.cup.sipAt && now - p.cup.sipAt < (p.cup.booze ? 1550 + KYA_MS : 1550));
     }
 
     // Put an empty mug down somewhere near: a desk or table top if there is one
@@ -1357,10 +1359,13 @@
 
     // Props drawn from the user's own pictures in assets/chars/props/
     // (glass.png, anju.png). Nothing is drawn until the file exists.
-    drawProp(name, x, y, h, tilt) {
+    propImg(name) {
       const P = (this.props ||= {});
       if (!(name in P)) { P[name] = null; loadImg(`/assets/chars/props/${name}.png`).then((i) => { P[name] = i; }).catch(() => {}); }
-      const img = P[name];
+      return P[name];
+    }
+    drawProp(name, x, y, h, tilt) {
+      const img = this.propImg(name);
       if (!img) return;
       const w = h * img.width / img.height, c = this.ctx;
       c.save(); c.translate(x, y); c.rotate(tilt || 0); c.drawImage(img, -w / 2, -h, w, h); c.restore();
@@ -4014,9 +4019,21 @@
       const drawCup = () => {
         const k = H / 40, dir = cupLeft ? -1 : 1;
         const cx = x + dir * (0.2 * W - 6 * k * sipK), cy = footY + dy - 0.35 * H + 3.5 * k - 4 * k * sipK;
-        if (cup.booze) { this.drawProp('glass', cx, cy, H * 0.3, -dir * 0.3 * sipK); return; }
+        if (cup.booze) { this.drawProp('glass', cx, cy, H * 0.34, -dir * 0.3 * sipK); return; }
         this.drawMug(cx, cy, k * 0.95, cup.col, { left: cupLeft, tilt: -dir * 0.26 * sipK, fill: cup.fill, steam: cup.fill > 0 && Date.now() - (cup.got || 0) < 20000 });
       };
+      const kyaAge = cup && cup.booze && cup.sipAt ? Date.now() - cup.sipAt - 1550 : -1;
+      const kya = kyaAge >= 0 && kyaAge < KYA_MS && !p.path.length ? this.propImg('kya') : null;
+      if (kya) {
+        const kh = H * 1.04, kw = kh * kya.width / kya.height, pop = 1 + 0.06 * Math.max(0, 1 - kyaAge / 250);
+        c.save(); c.translate(x, footY + dy); c.rotate(Math.sin(kyaAge / 160) * 0.03); c.scale(pop, pop);
+        c.drawImage(kya, -kw / 2, -kh, kw, kh);
+        if (XMAS) this.santaHat(-kh + kh * 0.1, kw * 0.85, t + p.phase);
+        c.restore();
+        const headTop = footY + dy - H + 6;
+        if (!s.npc) this.hit.push({ key: p.key, x0: x - W / 2, x1: x + W / 2, y0: headTop - 22, y1: fb.y + 4 });
+        return { x, y: headTop, act: 'booze' };
+      }
       if (cup && !front) drawCup();
       c.save();
       c.translate(x, footY + dy);
@@ -4026,7 +4043,7 @@
       if (XMAS) this.santaHat(-H + H * (img.topF || 0), W, t + p.phase);
       c.restore();
       if (cup && front) drawCup();
-      if (st.act === 'anju' && !p.path.length) this.drawProp('anju', x + 0.3 * W, footY + dy - 0.12 * H, H * 0.32, 0);
+      if (st.act === 'anju' && !p.path.length) this.drawProp('anju' + (1 + Math.floor((p.capSeed || 0) * 5) % 5), x + 0.42 * W, footY + dy - 0.05 * H, H * 0.3, 0);
       if (s.status === 'error' && p.mode === 'work') {
         c.fillStyle = '#e04848'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center';
         c.fillText('!', x + W / 2, footY - H + 4);
