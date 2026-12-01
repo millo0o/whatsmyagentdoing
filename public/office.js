@@ -59,7 +59,7 @@
   const ACT_EMOJI = {
     coffee: '☕', water: '💧', fridge: '🍎', sink: '🫧', stool: '💬', couch: '💬', beanbag: '🎧',
     window: '☁️', read: '📖', whiteboard: '✏️', meeting: '💬', arcade: '🎮', pingpong: '🏓', plant: '🌱',
-    vending: '🥤', foosball: '⚽', phone: '📞', weed: '🌿', pond: '🐸', cake: '🍰', review: '🔍', claw: '🧸', board: '📋', pet: '💕', bake: '♨️', bungeo: '🐟', xmas: '🎄',
+    vending: '🥤', foosball: '⚽', phone: '📞', weed: '🌿', pond: '🐸', cake: '🍰', review: '🔍', claw: '🧸', board: '📋', pet: '💕', bake: '♨️', bungeo: '🐟', xmas: '🎄', booze: '🍺', mix: '🍋', anju: '🍢',
   };
 
   // What everyone is up to, shown as a little caption ("🎮 게임 중").
@@ -99,6 +99,9 @@
     scroll: [['📱', '딴짓 중'], ['📱', '폰 보는 중'], ['🛒', '쇼핑 중']],
     snack: [['🍪', '간식 먹는 중'], ['🍙', '삼각김밥 먹는 중'], ['🍫', '초콜릿 먹는 중']],
     hop: [['✨', '신나는 중'], ['🎉', '퇴근 생각 중']],
+    booze: [['🍺', '한잔 하는 중'], ['🍋', '하이볼 마시는 중'], ['🥴', '기분 좋은 중'], ['🍻', '짠!']],
+    mix: [['🍋', '하이볼 타는 중'], ['🧊', '얼음 넣는 중'], ['🍺', '한 잔 더']],
+    anju: [['🍢', '안주 먹는 중'], ['🍗', '안주 집어먹는 중'], ['🍻', '안주에 한잔']],
     shift: [['💻', '일하는 중'], ['📱', '딴짓 중'], ['🛒', '몰래 쇼핑 중'], ['🎧', '노동요 듣는 중'], ['😪', '졸면서 일하는 중'], ['🍪', '과자 먹으며 일하는 중']],
     grind: [['🔥', '열일 중'], ['💻', '일하는 중'], ['💪', '야근 중'], ['⌨️', '타닥타닥']],
   };
@@ -183,6 +186,10 @@
   // Optional "workaholic" in chars.json: index of the character (counting rows
   // across all sheets, from 0) that takes the working sessions and works the most.
   let WORKAHOLIC = -1;
+  // The one who mostly plays and only drinks (no snacks): chars.json "drinker".
+  let DRINKER = -1;
+  const FOOD_ACTS = new Set(['fridge', 'vending', 'cake', 'bake', 'bungeo', 'snack']);
+  const PLAY_ACTS = new Set(['arcade', 'pingpong', 'foosball', 'claw', 'dance', 'hop', 'booze']);
   // Cut a whole sheet into characters by connected shapes (not a fixed grid),
   // so a neighbour's feet never end up in a cell and nothing gets clipped.
   function cutSheet(img, rows) {
@@ -342,6 +349,7 @@
       const cfg = await r.json();
       if (cfg.enabled === false) return [];
       if (Number.isInteger(cfg.workaholic)) WORKAHOLIC = cfg.workaholic;
+      if (Number.isInteger(cfg.drinker)) DRINKER = cfg.drinker;
       return (cfg.sheets || []).map((s) => ({ dir: base + s.dir, walk: base + s.walk, rows: s.rows || 1 }));
     }
     return [];
@@ -1284,7 +1292,7 @@
       const cup = p.cup;
       if (!cup || cup.fill <= 0) return;
       if (!cup.sipAt || now - cup.sipAt > 1600) {
-        if (now >= cup.nextSip && !p.leaving) { cup.sipAt = now; cup.nextSip = now + rand(12, 22) * 1000; }
+        if (now >= cup.nextSip && !p.leaving) { cup.sipAt = now; cup.nextSip = now + (cup.booze ? rand(7, 13) : rand(12, 22)) * 1000; }
       }
       if (cup.sipAt && now - cup.sipAt > 1550 && cup.counted !== cup.sipAt) {
         cup.counted = cup.sipAt;
@@ -1345,6 +1353,17 @@
         }
         c.restore();
       }
+    }
+
+    // Props drawn from the user's own pictures in assets/chars/props/
+    // (glass.png, anju.png). Nothing is drawn until the file exists.
+    drawProp(name, x, y, h, tilt) {
+      const P = (this.props ||= {});
+      if (!(name in P)) { P[name] = null; loadImg(`/assets/chars/props/${name}.png`).then((i) => { P[name] = i; }).catch(() => {}); }
+      const img = P[name];
+      if (!img) return;
+      const w = h * img.width / img.height, c = this.ctx;
+      c.save(); c.translate(x, y); c.rotate(tilt || 0); c.drawImage(img, -w / 2, -h, w, h); c.restore();
     }
 
     // Light snow falling only outside the office (GPT's spec): a few soft warm
@@ -1739,7 +1758,7 @@
         const isStar = p.charIdx === WORKAHOLIC;
         if (isStar && room <= 0 && free.length > 1) room = 1;
         if (room <= 0) break;
-        if (p.mode !== 'wander' || p.path.length || now < (p.nextShift ??= now + (isStar ? 1 : rand(3, 25)) * 1000)) continue;
+        if (p.mode !== 'wander' || p.path.length || now < (p.nextShift ??= now + (isStar ? 1 : p.charIdx === DRINKER ? rand(90, 200) : rand(3, 25)) * 1000)) continue;
         const d = free.splice(Math.floor(Math.random() * free.length), 1)[0];
         if (!d) break;
         this.release(p);
@@ -1748,7 +1767,7 @@
         p.shift = true;
         p.desk = d;
         d.npcWorker = p.key;
-        p.shiftEnd = now + (isStar ? rand(120, 240) : rand(30, 90)) * 1000;
+        p.shiftEnd = now + (isStar ? rand(120, 240) : p.charIdx === DRINKER ? rand(20, 40) : rand(30, 90)) * 1000;
         p.capSeed = Math.random();
         this.goTo(p, d.seat);
         room--;
@@ -1760,7 +1779,7 @@
       p.mode = 'wander';
       p.shift = false;
       p.desk = null; p.poi = null; p.until = 0;
-      p.nextShift = now + (p.charIdx === WORKAHOLIC ? rand(5, 15) : rand(20, 60)) * 1000;
+      p.nextShift = now + (p.charIdx === WORKAHOLIC ? rand(5, 15) : p.charIdx === DRINKER ? rand(120, 300) : rand(20, 60)) * 1000;
     }
 
     wander(p, now) {
@@ -1774,12 +1793,15 @@
       }
       this.release(p);
       const plan = this.plan;
-      if (done && done.act === 'coffee' && !p.cup) {
+      const drinker = p.charIdx === DRINKER && DRINKER >= 0;
+      if (done && done.act === 'coffee' && drinker && (!p.cup || p.cup.fill <= 0)) {
+        p.cup = { fill: 1, booze: true, sips: 4 + Math.floor(Math.random() * 3), nextSip: now + rand(2, 5) * 1000, got: now };
+      } else if (done && done.act === 'coffee' && !p.cup) {
         p.cup = { fill: 1, sips: 3 + Math.floor(Math.random() * 3), nextSip: now + rand(4, 9) * 1000, got: now, col: Math.random() < 0.7 ? '#faf6ed' : pick(['#b8c7b0', '#e9b8aa'], p.h, 5) };
       }
       if (done && done.act === 'sink' && p.cup && p.cup.fill <= 0) p.cup = null;
       // Empty mug: wash it, or (sometimes) just leave it somewhere.
-      if (p.cup && p.cup.fill <= 0) {
+      if (p.cup && p.cup.fill <= 0 && !p.cup.booze) {
         const sink = plan.pois.find((q) => q.act === 'sink' && !q.taken);
         const lazy = !p.cup.dirty && Math.random() < 0.35 && this.mugs.length < 5;
         if (lazy && this.leaveMug(p, now)) p.cup = null;
@@ -1790,9 +1812,12 @@
       const weighted = [];
       for (const q of plan.pois) {
         if (q.taken) continue;
-        if (q.act === 'coffee' && p.cup) continue;
+        if (q.act === 'coffee' && p.cup && !(drinker && p.cup.fill <= 0)) continue;
         if (q.act === 'sink' && !(p.cup && p.cup.fill <= 0)) continue;
+        if (drinker && FOOD_ACTS.has(q.act)) continue; // no ordinary food: only 안주 (below)
         let w = q.w || 1;
+        if (drinker && PLAY_ACTS.has(q.act)) w *= 3;
+        if (drinker && q.act === 'coffee') w = p.cup ? 8 : 3; // empty glass: straight back for a refill
         if (q.pair) w = plan.pois.some((o) => o.pair === q.pair && o !== q && o.taken) ? 7 : 1.2;
         if (q.act === 'couch' || q.act === 'beanbag' || q.sleepy) w = sleepy ? 3 : 1.4;
         if (q.act === 'review' && p.s.status === 'done' && now - (p.s.lastEventAt || 0) < 10 * 60_000) w = 6; // fresh work gets reviewed
@@ -1824,7 +1849,9 @@
       for (let k = 0; k < 2; k++) {
         const fx = rand(1, plan.W - 1), fy = rand(1, plan.D - 1);
         if (plan.grid.blocked(fx, fy)) continue;
-        weighted.push([{ x: fx, y: fy, act: FLOOR_ACTS[Math.floor(Math.random() * FLOOR_ACTS.length)], face: 'front' }, 1.3]);
+        let act = FLOOR_ACTS[Math.floor(Math.random() * FLOOR_ACTS.length)];
+        if (drinker && act === 'snack') act = 'anju';
+        weighted.push([{ x: fx, y: fy, act, face: 'front' }, drinker ? (PLAY_ACTS.has(act) || act === 'anju' ? 3 : 1) : 1.3]);
       }
       if (!weighted.length) return;
       let r = Math.random() * weighted.reduce((a, [, w]) => a + w, 0);
@@ -3959,7 +3986,7 @@
           sq = 1 + k * 0.1; tilt = Math.sin(t * 0.8 + p.phase) * 0.1; break;
         }
         case 'hop': dy -= Math.abs(Math.sin(t * 4.5 + p.phase)) * 9; sq = 1 + Math.sin(t * 9 + p.phase) * 0.04; break;
-        case 'snack': dy -= Math.max(0, Math.sin(t * 7 + p.phase)) * 1.5; sq = 1 + Math.sin(t * 7 + p.phase) * 0.025; break;
+        case 'snack': case 'anju': dy -= Math.max(0, Math.sin(t * 7 + p.phase)) * 1.5; sq = 1 + Math.sin(t * 7 + p.phase) * 0.025; break;
         case 'weed': {
           // crouch, tug, pop up again
           const k = Math.max(0, Math.sin(t * 2.4 + p.phase));
@@ -3987,6 +4014,7 @@
       const drawCup = () => {
         const k = H / 40, dir = cupLeft ? -1 : 1;
         const cx = x + dir * (0.2 * W - 6 * k * sipK), cy = footY + dy - 0.35 * H + 3.5 * k - 4 * k * sipK;
+        if (cup.booze) { this.drawProp('glass', cx, cy, H * 0.3, -dir * 0.3 * sipK); return; }
         this.drawMug(cx, cy, k * 0.95, cup.col, { left: cupLeft, tilt: -dir * 0.26 * sipK, fill: cup.fill, steam: cup.fill > 0 && Date.now() - (cup.got || 0) < 20000 });
       };
       if (cup && !front) drawCup();
@@ -3998,6 +4026,7 @@
       if (XMAS) this.santaHat(-H + H * (img.topF || 0), W, t + p.phase);
       c.restore();
       if (cup && front) drawCup();
+      if (st.act === 'anju' && !p.path.length) this.drawProp('anju', x + 0.3 * W, footY + dy - 0.12 * H, H * 0.32, 0);
       if (s.status === 'error' && p.mode === 'work') {
         c.fillStyle = '#e04848'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center';
         c.fillText('!', x + W / 2, footY - H + 4);
@@ -4012,7 +4041,7 @@
     caption(p, act, x, y) {
       if (p.path.length || !act) return null;
       const s = p.s || {};
-      const key = act === 'type' && p.shift ? (p.charIdx === WORKAHOLIC ? 'grind' : 'shift') : act;
+      const key = act === 'type' && p.shift ? (p.charIdx === WORKAHOLIC ? 'grind' : 'shift') : act === 'coffee' && p.charIdx === DRINKER ? 'mix' : act;
       const list = ACT_CAPTION[key];
       if (!list) return null;
       const t = this.t / 1000;

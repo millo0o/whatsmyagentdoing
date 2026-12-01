@@ -134,3 +134,13 @@ Mac 떠다니는 창 앱 자체가 바뀐 업데이트라면 `desktop/build.sh` 
 
 3D 모드와 다크 모드는 원본 그대로예요.
 원본 프로젝트: [Charonyuu/whatsmyagentdoing](https://github.com/Charonyuu/whatsmyagentdoing) (MIT)
+
+### 술꾼 캐릭터
+
+`"drinker"`에 캐릭터 번호를 적으면 그 캐릭터는 자주 놀고(게임·탁구·춤), 커피 대신 술을 들고 다니며 마시고, 일반 간식 대신 안주만 먹어요. 책상 교대도 거의 안 해요.
+
+```json
+{ "sheets": [ ... ], "workaholic": 0, "drinker": 6 }
+```
+
+잔과 안주 그림은 `assets/chars/props/` 폴더에 `glass.png`, `anju.png`로 넣어요(투명 배경 PNG). 그림이 없으면 손에 아무것도 안 그려요.
