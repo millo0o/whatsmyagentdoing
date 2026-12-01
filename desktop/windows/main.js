@@ -100,6 +100,9 @@ function createWindow() {
     ...fitOnScreen(start),
     transparent: true, frame: false, resizable: false, hasShadow: false,
     skipTaskbar: true, alwaysOnTop: true, show: false,
+    // Never take the keyboard on a click (typed letters would vanish into the office);
+    // only while renaming a session, see the 'typing' message below.
+    focusable: false,
     backgroundColor: '#00000000',
     title: 'Floating Office',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
@@ -133,6 +136,11 @@ ipcMain.on('drag-end', () => {
   if (!drag) return;
   drag = null;
   setBounds(win.getBounds());
+});
+ipcMain.on('typing', (_e, on) => {
+  if (!win) return;
+  win.setFocusable(!!on);
+  if (on) win.focus(); else win.blur();
 });
 ipcMain.on('menu', () => menu().popup({ window: win }));
 // The page reports the room's shape; keep the window the same shape.

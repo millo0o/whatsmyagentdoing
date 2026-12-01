@@ -116,12 +116,22 @@ final class ResizeGrip: NSView {
   }
 }
 
+// The panel takes the keyboard only while a text box in the page is being typed in
+// (renaming a session). Otherwise a click on the office would quietly steal the
+// keyboard from the app you were typing in, and your letters would vanish.
 final class FloatPanel: NSPanel {
-  override var canBecomeKey: Bool { true }
+  var wantsKeys = false
+  override var canBecomeKey: Bool { wantsKeys }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSMenuDelegate, WKScriptMessageHandler {
   func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+    if message.name == "typing" {
+      let on = (message.body as? Bool) ?? false
+      panel.wantsKeys = on
+      if on { panel.makeKey() } else if panel.isKeyWindow { panel.resignKey() }
+      return
+    }
     guard message.name == "aspect", let a = message.body as? Double, a > 0.3, a < 5 else { return }
     roomAspect = CGFloat(a)
     // Snap the window to the room's shape, keeping its width and top edge.
@@ -164,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     let config = WKWebViewConfiguration()
     config.userContentController.add(self, name: "aspect")
+    config.userContentController.add(self, name: "typing")
     let root = NSView(frame: panel.contentView!.bounds)
     root.autoresizingMask = [.width, .height]
     let hover = HoverFrame(frame: root.bounds)

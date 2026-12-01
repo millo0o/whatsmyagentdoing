@@ -4,7 +4,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 // office.js posts the room's aspect ratio here (same API as the Mac app).
 contextBridge.exposeInMainWorld('webkit', {
-  messageHandlers: { aspect: { postMessage: (a) => ipcRenderer.send('aspect', Number(a)) } },
+  messageHandlers: {
+    aspect: { postMessage: (a) => ipcRenderer.send('aspect', Number(a)) },
+    typing: { postMessage: (on) => ipcRenderer.send('typing', !!on) },
+  },
 });
 
 const INTERACTIVE = '#fo-grip, button, input, select, textarea, a, label, [role="button"], header, .side, .side-tab, .legend, .float-stats, .conn';

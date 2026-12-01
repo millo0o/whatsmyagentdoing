@@ -1428,14 +1428,25 @@ document.addEventListener('click', (e) => {
   inp.placeholder = s.folder || s.project || '이름';
   inp.maxLength = 40;
   span.replaceWith(inp); b.remove();
+  // The floating window only takes the keyboard while this box is open.
+  const typing = (on) => { try { window.webkit.messageHandlers.typing.postMessage(on); } catch { /* not in the app */ } };
+  typing(true);
   inp.focus(); inp.select();
   let done = false;
   const finish = async (save) => {
     if (done) return; done = true;
+    typing(false);
     if (save) await fetch(`/api/rename?key=${encodeURIComponent(key)}&name=${encodeURIComponent(inp.value.trim())}`, { method: 'POST', headers: { 'x-whatsmyagentdoing': 'rename' } }).catch(() => null);
     t.dataset.html = ''; inp.remove(); renderDetail();
   };
-  inp.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
+  // Korean (IME) typing: Enter while a syllable is still being composed must not save yet,
+  // or the last letter gets cut off.
+  inp.addEventListener('keydown', (ev) => {
+    ev.stopPropagation();
+    if (ev.isComposing || ev.keyCode === 229) return;
+    if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+    if (ev.key === 'Escape') finish(false);
+  });
   inp.addEventListener('blur', () => finish(true));
 });
 // Take a session out of the office (a chat deleted in an app that leaves no trace).
