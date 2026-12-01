@@ -30,10 +30,19 @@ const state = { latest: null, checkedAt: 0, checking: null, behind: 0, subject: 
 // The cute-office fork has no releases: it checks the GitHub branch it was
 // cloned from instead (git fetch, then count commits we don't have yet).
 const FORK_BRANCH = 'cute-office';
-function git(args, timeout = 20000) {
+function git(args, timeout = 20000, dir = ROOT) {
   return new Promise((resolve) => {
-    execFile('git', ['-C', ROOT, ...args], { timeout }, (err, stdout) => resolve(err ? null : String(stdout).trim()));
+    execFile('git', ['-C', dir, ...args], { timeout }, (err, stdout) => resolve(err ? null : String(stdout).trim()));
   });
+}
+// Personal character art can live in its own (private) git clone at
+// assets/chars. When it does, updates check and pull it too.
+const CHARS = path.join(ROOT, 'assets', 'chars');
+const hasChars = () => fs.existsSync(path.join(CHARS, '.git'));
+async function charsBehind() {
+  if (!hasChars() || (await git(['fetch', '--quiet'], 30000, CHARS)) == null) return 0;
+  const n = Number(await git(['rev-list', '--count', 'HEAD..@{u}'], 20000, CHARS));
+  return Number.isFinite(n) ? n : 0;
 }
 let forkMode = null;
 async function isFork() {
@@ -43,8 +52,9 @@ async function isFork() {
 async function fetchForkLatest() {
   if ((await git(['fetch', '--quiet'], 30000)) == null) return null;
   const n = Number(await git(['rev-list', '--count', 'HEAD..@{u}']));
-  state.behind = Number.isFinite(n) ? n : 0;
-  state.subject = state.behind ? (await git(['log', '-1', '--format=%s', '@{u}'])) || '' : '';
+  const code = Number.isFinite(n) ? n : 0, art = await charsBehind();
+  state.behind = code + art;
+  state.subject = code ? (await git(['log', '-1', '--format=%s', '@{u}'])) || '' : art ? '캐릭터 그림 업데이트' : '';
   return (await git(['rev-parse', '--short', '@{u}'])) || 'latest';
 }
 
@@ -97,8 +107,9 @@ function update() {
     if (!canUpdate()) return reject(new Error(`not a git clone (${ROOT}); reinstall it with git clone to get updates`));
     execFile('git', ['-C', ROOT, 'pull', '--ff-only', '--quiet'], { timeout: 60000 }, (err, stdout, stderr) => {
       if (err) return reject(new Error(String(stderr || err.message).trim()));
-      state.behind = 0; state.subject = '';
-      resolve(localVersion());
+      const done = () => { state.behind = 0; state.subject = ''; resolve(localVersion()); };
+      if (!hasChars()) return done();
+      execFile('git', ['-C', CHARS, 'pull', '--ff-only', '--quiet'], { timeout: 60000 }, () => done());
     });
   });
 }
