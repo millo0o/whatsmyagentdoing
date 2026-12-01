@@ -72,6 +72,10 @@
   label.tog { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none; }
   .btn { border: 1px solid var(--line); background: var(--panel); color: var(--muted); padding: 5px 11px; border-radius: 8px; font: inherit; font-size: 12.5px; cursor: pointer; }
   .btn:hover { color: var(--ink); border-color: var(--faint); }
+  .scope-seg { display: inline-flex; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 2px; gap: 2px; }
+  .scope-seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 6px; cursor: pointer; }
+  .scope-seg button:hover { color: var(--ink); }
+  .scope-seg button.on { background: var(--ink); color: var(--panel); }
   button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--tool); outline-offset: 3px; }
   .toolbar-space { flex: 1; }
   .controls > .btn, .settings > summary { min-height: 36px; display: inline-flex; align-items: center; white-space: nowrap; }
@@ -463,6 +467,7 @@
         <summary class="btn" aria-controls="todayPanel" data-a="today"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5h17"/><rect x="5" y="11" width="3.2" height="7" rx="1"/><rect x="10.4" y="6" width="3.2" height="12" rx="1"/><rect x="15.8" y="13.5" width="3.2" height="4.5" rx="1"/></svg><span data-t="today"></span> <span class="today-tokens" id="todayTokens"></span></summary>
         <div class="settings-panel today-panel" id="todayPanel"></div>
       </details>
+      <div class="scope-seg" id="scopeSeg" role="group"><button type="button" data-v="local"></button><button type="button" data-v="all"></button></div>
       <details class="settings menu" id="agentMenu">
         <summary class="btn" aria-controls="agentPanel" data-a="agents"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16l-6 7.2v5.3l-4 1.5v-6.8z"/></svg><span id="agentName"></span></summary>
         <div class="settings-panel list-panel" id="agentPanel">
@@ -547,6 +552,7 @@ function applyLang(code) {
   document.documentElement.lang = L.html;
   rtf = new Intl.RelativeTimeFormat(L.html, { numeric: 'auto', style: 'short' });
   document.querySelectorAll('[data-t]').forEach((el) => (el.textContent = L[el.dataset.t]));
+  syncScope();
   document.querySelectorAll('[data-a]').forEach((el) => { el.setAttribute('aria-label', L[el.dataset.a]); el.title = L[el.dataset.a]; });
   const legend = document.getElementById('legend');
   if (legend) legend.innerHTML = ['thinking', 'tool', 'typing', 'waiting', 'done', 'error']
@@ -565,7 +571,7 @@ const store = (() => {
   return { get, set };
 })();
 
-const PREF_DEFAULTS = { view: 'office', quality: 'mid', scene: 'office', agents: [], showSub: false, showIdle: false, showAgent: true, sound: false, notify: true, side: true, lang: 'auto' };
+const PREF_DEFAULTS = { view: 'office', quality: 'mid', scene: 'office', agents: [], scope: 'local', showSub: false, showIdle: false, showAgent: true, sound: false, notify: true, side: true, lang: 'auto' };
 function validAgentId(v) {
   return typeof v === 'string' && v !== 'all' && /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(v) && !Object.hasOwn(Object.prototype, v);
 }
@@ -573,6 +579,7 @@ function validPreference(k, v) {
   if (!Object.hasOwn(PREF_DEFAULTS, k)) return false;
   if (typeof PREF_DEFAULTS[k] === 'boolean') return typeof v === 'boolean';
   if (k === 'view') return ['office', 'list'].includes(v);
+  if (k === 'scope') return ['local', 'all'].includes(v);
   if (k === 'quality') return ['mid', 'high'].includes(v);
   // Which agents to show; none selected means all of them.
   if (k === 'agents') return Array.isArray(v) && v.length <= 32 && v.every(validAgentId);
@@ -762,7 +769,10 @@ function card(s, now) {
   </div>`;
 }
 
-const matchAgent = (s) => !state.agents.length || state.agents.includes(s.agent);
+// 로컬: only conversations a person had here (Claude Code, Codex). 전체 also
+// shows runs a script or another agent started, subagents and ChatGPT.
+const inScope = (s) => state.scope === 'all' || (!s.exec && !s.subagent && s.agent !== 'chatgpt');
+const matchAgent = (s) => inScope(s) && (!state.agents.length || state.agents.includes(s.agent));
 function visible() {
   return state.data.sessions.filter((s) =>
     matchAgent(s) &&
@@ -936,6 +946,18 @@ const showIdle = document.getElementById('showIdle');
 const showAgent = document.getElementById('showAgent');
 showSub.addEventListener('change', () => { state.showSub = showSub.checked; store.set('showSub', state.showSub); renderNow(); });
 showIdle.addEventListener('change', () => { state.showIdle = showIdle.checked; store.set('showIdle', state.showIdle); renderNow(); });
+const scopeSeg = document.getElementById('scopeSeg');
+function syncScope() {
+  for (const b of document.querySelectorAll('#scopeSeg button')) {
+    const on = b.dataset.v === state.scope;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    b.textContent = b.dataset.v === 'all' ? L.all : (L.local || 'Local');
+  }
+}
+scopeSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || b.dataset.v === state.scope) return;
+  state.scope = b.dataset.v; store.set('scope', state.scope); syncScope(); renderNow();
+});
 const soundBox = document.getElementById('sound');
 soundBox.addEventListener('change', () => {
   state.sound = soundBox.checked; store.set('sound', state.sound);
@@ -953,6 +975,7 @@ function syncControls() {
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('on')));
   showSub.checked = state.showSub;
   showIdle.checked = state.showIdle;
+  syncScope();
   soundBox.checked = state.sound;
   showAgent.checked = state.showAgent;
   document.getElementById('agentBadgeToggle').style.display = view === 'office' ? '' : 'none';
@@ -1271,7 +1294,7 @@ function syncFull() {
 
 // Agent filter: one chip per client in use, any number selected; none means all.
 function renderChips() {
-  const pool = state.data.sessions.filter((s) => (state.showSub || !s.subagent) && (state.showIdle || s.status !== 'idle'));
+  const pool = state.data.sessions.filter((s) => inScope(s) && (state.showSub || !s.subagent) && (state.showIdle || s.status !== 'idle'));
   const count = new Map();
   for (const s of pool) count.set(s.agent, (count.get(s.agent) || 0) + 1);
   const order = Object.keys(OFFICE_AGENT_BADGES);
