@@ -203,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   func startServer() {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-    p.arguments = ["-lc", "PATH=\"$HOME/.local/node/bin:$PATH\" node \"\(skillDir)/bin/cli.js\" --no-open --hours 72"]
+    p.arguments = ["-lc", "PATH=\"$HOME/.local/node/bin:$PATH\" node \"\(skillDir)/bin/cli.js\" --no-open --hours 24"]
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
     try? p.run()

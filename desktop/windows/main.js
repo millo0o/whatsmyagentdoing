@@ -29,7 +29,7 @@ function ping() {
 // Start the dashboard server with Electron's own Node, so no separate Node install is needed.
 function startServer() {
   if (serverProc && serverProc.exitCode == null) return;
-  serverProc = spawn(process.execPath, [path.join(SKILL, 'bin', 'cli.js'), '--no-open', '--hours', '72'], {
+  serverProc = spawn(process.execPath, [path.join(SKILL, 'bin', 'cli.js'), '--no-open', '--hours', '24'], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     stdio: 'ignore', detached: true, windowsHide: true,
   });
